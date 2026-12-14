@@ -79,3 +79,9 @@ td { font-size: 14px; }
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .login form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
 .login input { height: 48px; border-radius: 12px; border: 1px solid #333842; background: #12151A; color: #F2F3F5; padding: 0 14px; font-size: 16px; }
+
+/* Hoja de control */
+.hoja-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hoja-in { width: 100%; box-sizing: border-box; background: #14171C; color: inherit; border: 1px solid #2E333B; border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; }
+.hoja-in:focus { outline: 2px solid #C8F25A; outline-offset: 1px; }
+textarea.hoja-in { resize: vertical; line-height: 1.4; }

@@ -6,6 +6,7 @@ import { plannedTssByDay, projectLoad } from '@/lib/plan';
 import TabBar from '@/components/TabBar';
 import RaceCard from '@/components/RaceCard';
 import PlanUpload from '@/components/PlanUpload';
+import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,14 @@ export default async function Semana() {
       {data.demo && <div className="banner">Estás viendo datos de ejemplo.</div>}
 
       <PlanUpload />
+
+      <Link href="/hoja" className="card row" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <div className="stack-sm" style={{ gap: 2 }}>
+          <h3>Hoja de control</h3>
+          <span className="small muted">La hoja de Bernat rellenada con tu Garmin, lista para enviar</span>
+        </div>
+        <span aria-hidden="true" style={{ fontSize: 20 }}>›</span>
+      </Link>
 
       <div className="tiles">
         <div className="card tile"><span className="small muted">TSS hecho</span><span className="v">{Math.round(doneTss)}</span><span className="small muted">{hm(doneSecs)} entrenando</span></div>
