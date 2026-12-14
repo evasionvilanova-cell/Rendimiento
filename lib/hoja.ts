@@ -133,3 +133,13 @@ export async function resetHoja(monday: string) {
   delete saved[monday];
   await putJSON(STORE, saved);
 }
+
+/** Si la semana tiene cambios guardados a mano, actualiza también ahí el peso del día. */
+export async function setSavedPeso(date: string, kg: number) {
+  const saved = await getJSON<Saved>(STORE);
+  const monday = mondayOf(date);
+  const row = saved?.[monday]?.find((r) => r.date === date);
+  if (!saved || !row) return;
+  row.peso = kg;
+  await putJSON(STORE, saved);
+}

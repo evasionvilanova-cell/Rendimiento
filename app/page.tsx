@@ -9,6 +9,7 @@ import { getPautiaToday, MEALS } from '@/lib/pautia';
 import { hm, longDate, shortDate } from '@/lib/dates';
 import Ring from '@/components/Ring';
 import CheckIn from '@/components/CheckIn';
+import WeightCard from '@/components/WeightCard';
 import { LineChart } from '@/components/Charts';
 
 export const dynamic = 'force-dynamic';
@@ -146,6 +147,7 @@ export default async function Hoy() {
       </section>
 
       <CheckIn initial={initial} initialNotes={w.comments || ''} />
+      <WeightCard initial={w.weight ?? null} />
 
       <section className="card stack-sm">
         <div className="row">
