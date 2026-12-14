@@ -28,6 +28,7 @@ export type HojaWeek = {
   rows: HojaRow[];
   demo: boolean;
   edited: boolean;
+  sentAt?: string | null;
 };
 
 // Lo que cambias a mano se guarda en tu intervals.icu (fecha libre 2001-01-05), por semana.
@@ -108,7 +109,7 @@ export async function loadHoja(monday: string): Promise<HojaWeek> {
     const d = demoData(todayISO());
     return { monday, sunday, ...h, rows: buildRows(monday, d.wellness, d.activities), demo: true, edited: false };
   }
-  const [w, a, saved] = await Promise.all([getWellness(monday, sunday), getActivities(monday, sunday), getJSON<Saved>(STORE)]);
+  const [w, a, saved, sentAt] = await Promise.all([getWellness(monday, sunday), getActivities(monday, sunday), getJSON<Saved>(STORE), getSent(monday)]);
   const rows = buildRows(monday, w, a);
   const prev = saved?.[monday];
   if (prev) {
@@ -118,7 +119,7 @@ export async function loadHoja(monday: string): Promise<HojaWeek> {
       if (p) Object.assign(r, p);
     }
   }
-  return { monday, sunday, ...h, rows, demo: false, edited: Boolean(prev) };
+  return { monday, sunday, ...h, rows, demo: false, edited: Boolean(prev), sentAt };
 }
 
 export async function saveHoja(monday: string, rows: HojaRow[]) {
@@ -142,4 +143,16 @@ export async function setSavedPeso(date: string, kg: number) {
   if (!saved || !row) return;
   row.peso = kg;
   await putJSON(STORE, saved);
+}
+
+// Cuándo se envió cada semana a Bernat (fecha libre 2001-01-06)
+const SENT = '2001-01-06';
+export async function getSent(monday: string): Promise<string | null> {
+  return ((await getJSON<Record<string, string>>(SENT)) || {})[monday] || null;
+}
+export async function markSent(monday: string) {
+  const all = (await getJSON<Record<string, string>>(SENT)) || {};
+  all[monday] = new Date().toISOString();
+  const keep = Object.keys(all).sort().slice(-20);
+  await putJSON(SENT, Object.fromEntries(keep.map((k) => [k, all[k]])));
 }

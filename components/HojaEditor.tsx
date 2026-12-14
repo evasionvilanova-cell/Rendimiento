@@ -27,7 +27,12 @@ const FIELDS: { k: keyof HojaRow; label: string; step?: string }[] = [
   { k: 'tss', label: 'TSS' },
 ];
 
-export default function HojaEditor({ week }: { week: HojaWeek }) {
+export default function HojaEditor({ week, mail }: { week: HojaWeek; mail: string | null }) {
+  const [sentAt, setSentAt] = useState<string | null>(week.sentAt || null);
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState<'idle' | 'sending' | 'error'>('idle');
+  const [sendErr, setSendErr] = useState('');
   const [rows, setRows] = useState<HojaRow[]>(week.rows);
   const [times, setTimes] = useState(week.rows.map((r) => toHM(r.secs)));
   const [dirty, setDirty] = useState(false);
@@ -75,6 +80,22 @@ export default function HojaEditor({ week }: { week: HojaWeek }) {
     } catch {
       setState('error');
       setMsg('No se ha podido crear el Excel.');
+    }
+  }
+
+  async function send() {
+    setSending('sending');
+    const res = await fetch('/api/hoja/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ monday: week.monday, rows, message: note }) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setSentAt(j.sentAt);
+      setConfirm(false);
+      setNote('');
+      setDirty(false);
+      setSending('idle');
+    } else {
+      setSending('error');
+      setSendErr(j.error || 'No se ha podido enviar.');
     }
   }
 
@@ -138,8 +159,32 @@ export default function HojaEditor({ week }: { week: HojaWeek }) {
       ))}
 
       <section className="card stack-sm">
-        <button type="button" className="primary" onClick={download} disabled={state === 'downloading'}>
-          {state === 'downloading' ? 'Creando el Excel…' : 'Descargar Excel para Bernat'}
+        <h3>Enviar a Bernat</h3>
+        {!mail ? (
+          <span className="small muted">Para enviarla desde aquí falta configurar tu correo en Vercel. Mientras, descárgala y adjúntala tú.</span>
+        ) : !confirm ? (
+          <>
+            {sentAt && <span className="small" style={{ color: '#4ADE80' }}>✓ Enviada el {new Date(sentAt).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
+            <button type="button" className="primary" onClick={() => { setConfirm(true); setSending('idle'); }}>
+              {sentAt ? 'Volver a enviar' : 'Enviar la hoja a Bernat'}
+            </button>
+          </>
+        ) : (
+          <>
+            <span style={{ fontSize: 14 }}>Se enviará el Excel de esta semana a <b>{mail}</b> desde tu Gmail.</span>
+            <textarea className="hoja-in" rows={2} placeholder="Mensaje para Bernat (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <button type="button" className="primary" onClick={send} disabled={sending === 'sending'}>
+              {sending === 'sending' ? 'Enviando…' : 'Sí, enviar'}
+            </button>
+            <button type="button" className="pill" onClick={() => setConfirm(false)} disabled={sending === 'sending'}>Cancelar</button>
+            {sending === 'error' && <span className="small" style={{ color: '#F87171' }}>{sendErr}</span>}
+          </>
+        )}
+      </section>
+
+      <section className="card stack-sm">
+        <button type="button" className="pill" onClick={download} disabled={state === 'downloading'}>
+          {state === 'downloading' ? 'Creando el Excel…' : 'Descargar el Excel'}
         </button>
         <button type="button" className="pill" onClick={save} disabled={!dirty || state === 'saving'}>
           {state === 'saving' ? 'Guardando…' : state === 'saved' ? 'Guardado ✓' : 'Guardar cambios'}
@@ -148,7 +193,7 @@ export default function HojaEditor({ week }: { week: HojaWeek }) {
           <button type="button" className="pill" onClick={reset}>Volver a los datos del Garmin</button>
         )}
         {state === 'error' && <span className="small" style={{ color: '#F87171' }}>{msg}</span>}
-        <span className="small muted">El Excel es el mismo de Bernat, con sus medias y totales. Adjúntalo en tu respuesta a su correo.</span>
+        <span className="small muted">El Excel es el mismo de Bernat, con sus medias y totales.</span>
       </section>
     </>
   );

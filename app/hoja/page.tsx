@@ -4,6 +4,7 @@ import { addDays, shortDate, todayISO } from '@/lib/dates';
 import { loadHoja, mondayOf } from '@/lib/hoja';
 import TabBar from '@/components/TabBar';
 import HojaEditor from '@/components/HojaEditor';
+import { coachEmail, mailReady } from '@/lib/mail';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +43,7 @@ export default async function Hoja({ searchParams }: { searchParams: Promise<{ w
           <span className="small muted">
             Temporada {week.temporada} · {week.mes} · semana nº {week.semana}. Se rellena sola con tu Garmin; toca cualquier casilla para cambiarla.
           </span>
-          <HojaEditor key={monday} week={week} />
+          <HojaEditor key={monday} week={week} mail={mailReady() ? coachEmail() : null} />
         </>
       )}
 
