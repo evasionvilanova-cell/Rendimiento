@@ -10,6 +10,7 @@ import { hm, longDate, shortDate } from '@/lib/dates';
 import Ring from '@/components/Ring';
 import CheckIn from '@/components/CheckIn';
 import WeightCard from '@/components/WeightCard';
+import { sheetUrl } from '@/lib/pesosheet';
 import { LineChart } from '@/components/Charts';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,7 @@ const TAGCOLOR = { verde: '#4ADE80', amarillo: '#F5B83D', rojo: '#F87171' } as c
 export default async function Hoy() {
   await requireAuth();
   const data = await loadData();
+  const hasSheet = Boolean(await sheetUrl());
   const menu = await getPautiaToday(data);
   const t = computeToday(data.wellness, data.activities, data.today);
   const w = data.wellness[data.wellness.length - 1];
@@ -147,7 +149,7 @@ export default async function Hoy() {
       </section>
 
       <CheckIn initial={initial} initialNotes={w.comments || ''} />
-      <WeightCard initial={w.weight ?? null} />
+      <WeightCard initial={w.weight ?? null} sheet={hasSheet} />
 
       <section className="card stack-sm">
         <div className="row">

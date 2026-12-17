@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireAuth } from '@/lib/auth';
 import { FIELDS, getProfile } from '@/lib/profile';
 import ProfileForm from '@/components/ProfileForm';
+import SyncPeso from '@/components/SyncPeso';
 import TabBar from '@/components/TabBar';
 import { headers } from 'next/headers';
 
@@ -29,6 +30,7 @@ export default async function Ficha() {
           {p.pautia ? 'Volver a conectar con Pautia' : 'Conectar con Pautia'}
         </a>
       </section>
+      {p.pesoSheet && <SyncPeso />}
       <ProfileForm fields={FIELDS.filter((f) => f.key !== 'pautia')} initial={p as Record<string, string>} />
       <TabBar active="/coach" />
     </main>
