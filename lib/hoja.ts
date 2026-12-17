@@ -101,11 +101,17 @@ function obsFor(acts: Activity[], w?: Wellness): string {
   return parts.join('. ');
 }
 
+// La fuerza no se pasa a la hoja (Bernat ya la sabe): solo carrera, natación, bici…
+const isStrength = (a: Activity) =>
+  /weight|strength|workout_strength|crossfit/i.test(a.type || '') || /fuerza|for[çc]a|gym|gimn[aà]s|musculaci|pesas/i.test(a.name || '');
+
 export function buildRows(monday: string, wellness: Wellness[], activities: Activity[]): HojaRow[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i);
     const w = wellness.find((x) => x.id === date);
-    const acts = activities.filter((a) => a.start_date_local.slice(0, 10) === date && (a.moving_time || 0) > 0);
+    const dayActs = activities.filter((a) => a.start_date_local.slice(0, 10) === date && (a.moving_time || 0) > 0);
+    const acts = dayActs.filter((a) => !isStrength(a));
+    const onlyStrength = !acts.length && dayActs.length > 0;
     const secs = acts.reduce((s, a) => s + (a.moving_time || 0), 0);
     const km = acts.reduce((s, a) => s + (a.distance || 0), 0) / 1000;
     const tss = acts.reduce((s, a) => s + (a.icu_training_load || 0), 0);
@@ -127,7 +133,7 @@ export function buildRows(monday: string, wellness: Wellness[], activities: Acti
       fcMed: fcMed != null ? Math.round(fcMed) : null,
       wm: wm != null ? Math.round(wm) : null,
       tss: tss ? Math.round(tss) : null,
-      obs: date > todayISO() ? '' : obsFor(acts, w),
+      obs: date > todayISO() ? '' : onlyStrength ? ['Fuerza', obsFor([], w)].filter((x) => x && x !== 'Descanso').join('. ') : obsFor(acts, w),
     };
   });
 }
