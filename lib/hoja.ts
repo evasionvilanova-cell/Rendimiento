@@ -33,7 +33,37 @@ export type HojaWeek = {
 
 // Lo que cambias a mano se guarda en tu intervals.icu (fecha libre 2001-01-05), por semana.
 const STORE = '2001-01-05';
-type Saved = Record<string, HojaRow[]>;
+// Por semana se guardan solo los campos que cambiaste a mano: { over: { fecha: { campo: valor } } }.
+// (Las semanas antiguas se guardaban enteras como lista de filas.)
+type Over = Record<string, Partial<HojaRow>>;
+type Saved = Record<string, HojaRow[] | { over: Over }>;
+const FIELDS: (keyof HojaRow)[] = ['fc', 'peso', 'secs', 'km', 'fcMax', 'fcMed', 'wm', 'tss', 'obs'];
+
+const same = (a: unknown, b: unknown) => {
+  if (a == null || a === '') return b == null || b === '';
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 0.051;
+  return String(a).trim() === String(b ?? '').trim();
+};
+
+/** Junta lo automático con lo cambiado a mano. Lo que no tocaste se sigue actualizando con Garmin. */
+function merge(rows: HojaRow[], prev: HojaRow[] | { over: Over }) {
+  if (Array.isArray(prev)) {
+    // Formato antiguo: la semana entera guardada. Se usa lo guardado solo si tiene valor y lo automático no lo contradice por estar vacío.
+    for (const r of rows) {
+      const p = prev.find((x) => x.date === r.date);
+      if (!p) continue;
+      for (const f of FIELDS) {
+        const v = p[f];
+        if (v == null || v === '') continue;
+        if (f === 'obs' && (v === 'Descanso' || v === '') && r.obs && r.obs !== 'Descanso') continue;
+        if (f !== 'obs' && f !== 'peso' && f !== 'fc' && r[f] != null) continue; // los datos del entreno vienen de Garmin
+        (r as Record<string, unknown>)[f] = v;
+      }
+    }
+    return;
+  }
+  for (const r of rows) Object.assign(r, prev.over?.[r.date] || {});
+}
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -112,19 +142,27 @@ export async function loadHoja(monday: string): Promise<HojaWeek> {
   const [w, a, saved, sentAt] = await Promise.all([getWellness(monday, sunday), getActivities(monday, sunday), getJSON<Saved>(STORE), getSent(monday)]);
   const rows = buildRows(monday, w, a);
   const prev = saved?.[monday];
-  if (prev) {
-    // Lo que editaste a mano manda sobre lo automático
-    for (const r of rows) {
-      const p = prev.find((x) => x.date === r.date);
-      if (p) Object.assign(r, p);
-    }
-  }
-  return { monday, sunday, ...h, rows, demo: false, edited: Boolean(prev), sentAt };
+  if (prev) merge(rows, prev);
+  const edited = Boolean(prev && (Array.isArray(prev) || Object.keys(prev.over || {}).length));
+  return { monday, sunday, ...h, rows, demo: false, edited, sentAt };
 }
 
 export async function saveHoja(monday: string, rows: HojaRow[]) {
   const saved = (await getJSON<Saved>(STORE)) || {};
-  saved[monday] = rows;
+  // Solo se guarda lo que es distinto de lo que da Garmin ahora mismo
+  const sunday = addDays(monday, 6);
+  const [w, a] = await Promise.all([getWellness(monday, sunday), getActivities(monday, sunday)]);
+  const auto = buildRows(monday, w, a);
+  const over: Over = {};
+  for (const r of rows) {
+    const base = auto.find((x) => x.date === r.date);
+    for (const f of FIELDS) {
+      if (base && same(r[f], base[f])) continue;
+      (over[r.date] ||= {} as Partial<HojaRow>);
+      (over[r.date] as Record<string, unknown>)[f] = r[f];
+    }
+  }
+  saved[monday] = { over };
   const keep = Object.keys(saved).sort().slice(-10); // últimas 10 semanas
   await putJSON(STORE, Object.fromEntries(keep.map((k) => [k, saved[k]])));
 }
@@ -139,19 +177,25 @@ export async function resetHoja(monday: string) {
 export async function savedPesos(): Promise<Record<string, number>> {
   const saved = (await getJSON<Saved>(STORE)) || {};
   const out: Record<string, number> = {};
-  Object.values(saved).forEach((rows) => rows.forEach((r) => {
-    if (r.peso != null && Number(r.peso) > 0) out[r.date] = Number(r.peso);
-  }));
+  Object.values(saved).forEach((v) => {
+    if (Array.isArray(v)) v.forEach((r) => { if (r.peso != null && Number(r.peso) > 0) out[r.date] = Number(r.peso); });
+    else Object.entries(v.over || {}).forEach(([d, r]) => { if (r.peso != null && Number(r.peso) > 0) out[d] = Number(r.peso); });
+  });
   return out;
 }
 
 /** Si la semana tiene cambios guardados a mano, actualiza también ahí el peso del día. */
 export async function setSavedPeso(date: string, kg: number) {
   const saved = await getJSON<Saved>(STORE);
-  const monday = mondayOf(date);
-  const row = saved?.[monday]?.find((r) => r.date === date);
-  if (!saved || !row) return;
-  row.peso = kg;
+  const week = saved?.[mondayOf(date)];
+  if (!saved || !week) return;
+  if (Array.isArray(week)) {
+    const row = week.find((r) => r.date === date);
+    if (!row) return;
+    row.peso = kg;
+  } else if (week.over?.[date]) {
+    delete week.over[date].peso; // ahora el peso ya está en Garmin/intervals: que mande ese
+  } else return;
   await putJSON(STORE, saved);
 }
 
