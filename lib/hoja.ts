@@ -135,6 +135,16 @@ export async function resetHoja(monday: string) {
   await putJSON(STORE, saved);
 }
 
+/** Pesos escritos a mano en la hoja de control (fecha → kg). */
+export async function savedPesos(): Promise<Record<string, number>> {
+  const saved = (await getJSON<Saved>(STORE)) || {};
+  const out: Record<string, number> = {};
+  Object.values(saved).forEach((rows) => rows.forEach((r) => {
+    if (r.peso != null && Number(r.peso) > 0) out[r.date] = Number(r.peso);
+  }));
+  return out;
+}
+
 /** Si la semana tiene cambios guardados a mano, actualiza también ahí el peso del día. */
 export async function setSavedPeso(date: string, kg: number) {
   const saved = await getJSON<Saved>(STORE);

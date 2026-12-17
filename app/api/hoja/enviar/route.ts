@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { sendWeights } from '@/lib/pesosheet';
 import { hasApiKey } from '@/lib/intervals';
 import { addDays, shortDate } from '@/lib/dates';
 import { header, markSent, saveHoja, type HojaRow, type HojaWeek } from '@/lib/hoja';
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
       filename: xlsxName(week),
       file,
     });
+    await sendWeights(rows.filter((r) => r.peso != null && Number(r.peso) > 0).map((r) => ({ fecha: r.date, peso: Number(r.peso) }))).catch(() => null);
     if (hasApiKey()) {
       await saveHoja(monday, rows).catch(() => {});
       await markSent(monday).catch(() => {});

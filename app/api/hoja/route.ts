@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { sendWeights } from '@/lib/pesosheet';
 import { hasApiKey } from '@/lib/intervals';
 import { resetHoja, saveHoja, type HojaRow } from '@/lib/hoja';
 
@@ -13,7 +14,9 @@ export async function POST(req: Request) {
   if (!hasApiKey()) return NextResponse.json({ ok: true, demo: true });
   try {
     await saveHoja(monday, rows.map((r) => ({ ...r, obs: String(r.obs || '').slice(0, 1000) })));
-    return NextResponse.json({ ok: true });
+    // Los pesos de la hoja de Bernat también van a la hoja de peso
+    const sheet = await sendWeights(rows.filter((r) => r.peso != null && Number(r.peso) > 0).map((r) => ({ fecha: r.date, peso: Number(r.peso) })));
+    return NextResponse.json({ ok: true, sheet });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
   }
