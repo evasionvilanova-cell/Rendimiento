@@ -142,3 +142,8 @@ export async function getActivity(id: string): Promise<ActivityDetail> {
 export async function getEvent(id: number | string): Promise<PlannedEvent> {
   return get<PlannedEvent>(`/events/${id}`);
 }
+
+export async function deleteEvent(id: number | string) {
+  const res = await fetch(`${BASE}/athlete/${athlete()}/events/${id}`, { method: 'DELETE', headers: { Authorization: auth() }, cache: 'no-store' });
+  if (!res.ok) throw new Error(`intervals.icu respondió ${res.status} al borrar`);
+}

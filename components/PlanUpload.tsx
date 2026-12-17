@@ -40,6 +40,8 @@ export default function PlanUpload() {
   const [items, setItems] = useState<W[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [count, setCount] = useState(0);
+  const [ids, setIds] = useState<(number | string)[]>([]);
+  const [undone, setUndone] = useState(false);
   const router = useRouter();
 
   async function onFile(f: File | undefined) {
@@ -56,11 +58,39 @@ export default function PlanUpload() {
       if (!res.ok) throw new Error(j.error || 'Error');
       if (!j.workouts?.length) throw new Error('No he encontrado entrenos en el archivo.');
       setItems(j.workouts);
-      setStep('review');
+      // Se crean directamente; si algo está mal se puede deshacer
+      await create(j.workouts);
     } catch (e) {
       setErr((e as Error).message);
       setStep('pick');
     }
+  }
+
+  async function create(list: W[]) {
+    setStep('saving');
+    const res = await fetch('/api/plan/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workouts: list }) });
+    const j = await res.json();
+    if (!res.ok) {
+      // Si no se han podido crear, se enseñan para revisarlos y reintentar
+      setErr(j.error || 'No se han podido crear');
+      setStep('review');
+      return;
+    }
+    setCount(j.count);
+    setIds(j.ids || []);
+    setUndone(false);
+    setStep('done');
+    router.refresh();
+  }
+
+  async function undo() {
+    if (!ids.length) return;
+    setStep('saving');
+    await fetch('/api/plan/create', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => null);
+    setUndone(true);
+    setIds([]);
+    setStep('review');
+    router.refresh();
   }
 
   async function confirm() {
@@ -71,6 +101,7 @@ export default function PlanUpload() {
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || 'Error');
       setCount(j.count);
+      setIds(j.ids || []);
       setStep('done');
       router.refresh();
     } catch (e) {
@@ -101,7 +132,7 @@ export default function PlanUpload() {
 
       {step === 'pick' && (
         <>
-          <span style={{ fontSize: 14, color: '#C3C7CE' }}>Sube el PDF de tu entrenador o una foto de la planificación. La IA lo lee y te enseña los entrenos para que los revises antes de crearlos.</span>
+          <span style={{ fontSize: 14, color: '#C3C7CE' }}>Sube el PDF de tu entrenador o una foto de la planificación. La IA lo lee y crea los entrenos directamente (llegan solos a tu Garmin). Si algo no cuadra, puedes deshacerlo.</span>
           <label htmlFor="extra" className="small muted">Aclaración (opcional)</label>
           <input id="extra" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Ej.: es para la semana que viene" style={field} />
           <label className="primary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
@@ -115,7 +146,7 @@ export default function PlanUpload() {
 
       {(step === 'review' || step === 'saving') && (
         <>
-          <span style={{ fontSize: 14, color: '#C3C7CE' }}>Revisa los {items.length} entrenos. Puedes cambiar el día, el nombre o los pasos, o quitar alguno.</span>
+          <span style={{ fontSize: 14, color: '#C3C7CE' }}>{undone ? 'Entrenos borrados. Corrige lo que haga falta y vuelve a crearlos.' : `Revisa los ${items.length} entrenos. Puedes cambiar el día, el nombre o los pasos, o quitar alguno.`}</span>
           {items.map((w, i) => (
             <div key={i} className="stack-sm" style={{ borderTop: '1px solid #262A31', paddingTop: 12 }}>
               <div className="row">
@@ -145,8 +176,18 @@ export default function PlanUpload() {
 
       {step === 'done' && (
         <>
-          <span style={{ fontSize: 15 }}>✓ Creados {count} entrenos. Ya salen en tu semana y se enviarán a tu Garmin en la próxima sincronización.</span>
-          <button type="button" className="pill" onClick={() => { setStep('pick'); setItems([]); }}>Subir otra</button>
+          <span style={{ fontSize: 15 }}>✓ Creados {count} entrenos. Ya salen en tu semana y llegarán a tu Garmin en la próxima sincronización.</span>
+          {items.map((w, i) => (
+            <div key={i} style={{ borderTop: '1px solid #262A31', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span className="small" style={{ color: '#C8F25A', textTransform: 'capitalize' }}>{dayName(w.date)}</span>
+              <span style={{ fontSize: 14 }}>{w.name}</span>
+              {w.notes && <span className="small" style={{ color: '#F5B83D' }}>⚠ {w.notes}</span>}
+            </div>
+          ))}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button type="button" className="pill" onClick={undo} disabled={!ids.length}>Deshacer y revisar</button>
+            <button type="button" className="pill" onClick={() => { setStep('pick'); setItems([]); }}>Subir otra</button>
+          </div>
         </>
       )}
 
