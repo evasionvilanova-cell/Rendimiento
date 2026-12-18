@@ -21,5 +21,11 @@ export async function GET() {
       out[m] = 'error de red: ' + (e as Error).message;
     }
   }
+  // Modelos disponibles para esta clave
+  try {
+    const l = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, cache: 'no-store' });
+    const j = (await l.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+    out['_disponibles'] = (j.models || []).filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => m.name.replace('models/', '')).join(', ');
+  } catch {}
   return NextResponse.json(out);
 }
