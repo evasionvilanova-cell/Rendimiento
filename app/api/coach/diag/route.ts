@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { GEMINI_MODELS } from '@/lib/coach';
 
 // Diagnóstico: prueba cada modelo de Google con una pregunta mínima y devuelve qué responde
 export async function GET() {
   if (!(await isAuthed())) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return NextResponse.json({ gemini: 'sin clave', anthropic: Boolean(process.env.ANTHROPIC_API_KEY) });
-  const models = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemma-3-27b-it', 'gemma-3-12b-it'];
+  const models = GEMINI_MODELS;
   const out: Record<string, string> = {};
   for (const m of models) {
     try {
