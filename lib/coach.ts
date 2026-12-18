@@ -13,42 +13,60 @@ export function hasCoach() {
 }
 
 /** Gemini (Google AI Studio) tiene un nivel gratuito con límites de peticiones. */
-async function askGemini(system: string, messages: ChatMsg[]) {
-  // Si un modelo está saturado (503) se reintenta y se prueba con otro más ligero
-  const models = [process.env.GEMINI_MODEL || 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemma-3-27b-it'];
-  let limited = false;
-  const contents = messages.slice(-12).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+// Cada modelo de Google tiene su propio límite gratis: se van probando por orden y,
+// si uno se ha quedado sin preguntas, se salta durante un rato para no perder tiempo.
+const GEMINI_MODELS = [
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-2.5-flash-lite',
+  'gemma-3-27b-it',
+  'gemma-3-12b-it',
+];
+const exhausted = new Map<string, number>(); // modelo → hasta cuándo saltarlo
+
+async function askGemini(system: string, messages: ChatMsg[], maxTokens = 1500) {
+  const preferred = process.env.GEMINI_MODEL;
+  const models = [...new Set([...(preferred ? [preferred] : []), ...GEMINI_MODELS])].filter((m) => (exhausted.get(m) || 0) < Date.now());
+  const contents = messages.slice(-10).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   // Gemma no admite instrucciones de sistema: se ponen al principio del primer mensaje
   const bodyFor = (model: string) =>
     JSON.stringify(
       model.startsWith('gemma')
-        ? { contents: contents.map((c, i) => (i === 0 ? { ...c, parts: [{ text: system + '\n\n=== PREGUNTA ===\n' + c.parts[0].text }] } : c)), generationConfig: { maxOutputTokens: 3000 } }
-        : { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 3000 } },
+        ? { contents: contents.map((c, i) => (i === 0 ? { ...c, parts: [{ text: system + '\n\n=== PREGUNTA ===\n' + c.parts[0].text }] } : c)), generationConfig: { maxOutputTokens: maxTokens } }
+        : { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens } },
     );
-  let last = '';
+  let limited = false;
+  let busy = false;
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    let res: Response;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY as string, 'content-type': 'application/json' },
         body: bodyFor(model),
         cache: 'no-store',
       });
-      if (res.ok) {
-        const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-        return (json.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim() || 'No he podido generar una respuesta.';
-      }
-      last = `${res.status}`;
-      if (res.status === 429) {
-        limited = true;
-        break; // límite gratuito de este modelo: probar el siguiente
-      }
-      if (res.status !== 503 && res.status !== 500) throw new Error(`La IA respondió ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      await new Promise((r) => setTimeout(r, 1500));
+    } catch {
+      continue;
+    }
+    if (res.ok) {
+      const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const text = (json.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+      if (text) return text;
+      continue;
+    }
+    if (res.status === 429) {
+      limited = true;
+      exhausted.set(model, Date.now() + 10 * 60 * 1000); // sin preguntas: saltarlo 10 minutos
+    } else if (res.status === 503 || res.status === 500) {
+      busy = true;
+    } else {
+      exhausted.set(model, Date.now() + 60 * 60 * 1000); // no existe o no está disponible: saltarlo 1 hora
     }
   }
-  if (limited) throw new Error('Has llegado al límite de preguntas gratis de Google por ahora (se renueva cada minuto y cada día). Espera un poco y vuelve a preguntar.');
-  throw new Error(`La IA de Google está saturada ahora mismo (${last}). Vuelve a preguntar en un minuto.`);
+  if (limited && !busy) throw new Error('Se han acabado las preguntas gratis de Google por ahora. Se renuevan cada día a las 9 de la mañana; mientras, prueba en unos minutos.');
+  throw new Error('La IA de Google está saturada ahora mismo. Vuelve a preguntar en un minuto.');
 }
 
 /** Pregunta al entrenador IA con tus datos de intervals.icu como contexto. */
@@ -95,7 +113,7 @@ export async function askCoach(messages: ChatMsg[], workoutId?: string): Promise
 /** Llama a la IA configurada (Claude si hay ANTHROPIC_API_KEY, si no Gemini gratis). */
 export async function aiGenerate(system: string, messages: ChatMsg[], maxTokens = 1000): Promise<string> {
   if (!hasCoach()) throw new Error('Falta GEMINI_API_KEY o ANTHROPIC_API_KEY en Vercel.');
-  if (!process.env.ANTHROPIC_API_KEY) return askGemini(system, messages);
+  if (!process.env.ANTHROPIC_API_KEY) return askGemini(system, messages, Math.max(maxTokens, 1500));
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
